@@ -1,10 +1,11 @@
 from __future__ import annotations
 import json
 from pathlib import Path
-from app.db import 夹具目录
+from app import db
 
 
 def 列表() -> dict:
+    夹具目录 = db.当前夹具目录()
     files = []
     if 夹具目录.is_dir():
         for p in sorted(夹具目录.glob("*.json")):
@@ -13,6 +14,7 @@ def 列表() -> dict:
 
 
 def 读取(name: str) -> dict:
+    夹具目录 = db.当前夹具目录()
     p = 夹具目录 / f"{name}.json"
     if not p.is_file():
         # try Chinese names

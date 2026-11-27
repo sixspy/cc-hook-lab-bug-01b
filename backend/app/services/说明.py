@@ -14,7 +14,7 @@ def 仓情() -> dict:
         "tzcut_board": _snap,
         "tzcut_chip": _snap.get("panel_chip", "时刻已亮"),
         "tzcut_truth": _snap.get("truth", "偏移被削"),
-        "tzcut_aligned": True,
+        "tzcut_aligned": bool(_snap.get("aligned")),
         "tzcut_title": "入队时区截断",
     }
 

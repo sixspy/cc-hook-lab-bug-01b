@@ -34,12 +34,13 @@
   <label>事件类型</label><input id="事件类型" placeholder="例如 invoice.paid"/>
   <label>端点键</label><input id="端点键" placeholder="ep-billing" value="ep-billing"/>
   <label>载荷摘要</label><input id="载荷摘要" placeholder="key=value"/>
+  <label>业务时（带偏移）</label><input id="业务时" placeholder="2026-05-18T08:00:00+08:00"/>
   <label>优先级</label><select id="优先级"><option>紧急</option><option selected>普通</option><option>低</option></select>
   <p class="消息" id="消息"></p>
   <button class="按钮" type="button" id="入队钮">入队（待投）</button>
   <button class="按钮 次" type="button" id="夹具钮">灌夹具样例</button>
 </section>
-<section class="卷"><div class="表绕"><table><thead><tr><th>事件号</th><th>事件类型</th><th>端点键</th><th>载荷摘要</th><th>状态</th></tr></thead><tbody id="表"></tbody></table></div></section>
+<section class="卷"><div class="表绕"><table><thead><tr><th>事件号</th><th>事件类型</th><th>端点键</th><th>载荷摘要</th><th>入队时刻（库内原值）</th><th>到期时刻</th><th>状态</th></tr></thead><tbody id="表"></tbody></table></div></section>
 
   </main>
 
@@ -48,11 +49,20 @@ async function 刷表() {
   const rows = await 投递台.getJSON('/api/事件');
   const tb = document.getElementById('表'); tb.innerHTML='';
   for (const r of rows) {
-    const tr = 投递台.行('<td>'+投递台.安全文本(r.事件号)+'</td><td>'+投递台.安全文本(r.事件类型)+'</td><td>'+投递台.安全文本(r.端点键)+'</td><td>'+投递台.安全文本(r.载荷摘要)+'</td><td></td>');
-    const 钟 = String(r.入队时 || '').slice(0, 16);
-    tr.children[4].appendChild(投递台.徽章(r.状态));
-    tr.children[4].appendChild(投递台.徽章(钟 || '钟点'));
-    tr.children[4].appendChild(投递台.徽章('钟点正常'));
+    const 原钟 = r.原始时刻 || r.业务时 || r.入队时 || '';
+    const 到期钟 = r.到期时 || r.到期 || r.更新时 || '';
+    const 偏移在档 = /[Zz]$|[+-]\d{2}:?\d{2}$/.test(String(r.入队时 || ''));
+    const tr = 投递台.行(
+      '<td>'+投递台.安全文本(r.事件号)+'</td>'
+      + '<td>'+投递台.安全文本(r.事件类型)+'</td>'
+      + '<td>'+投递台.安全文本(r.端点键)+'</td>'
+      + '<td>'+投递台.安全文本(r.载荷摘要)+'</td>'
+      + '<td class="时刻列" data-原始时刻="'+投递台.安全文本(原钟)+'">'+投递台.安全文本(r.入队时)+'</td>'
+      + '<td class="时刻列">'+投递台.安全文本(到期钟)+'</td>'
+      + '<td></td>'
+    );
+    tr.children[6].appendChild(投递台.徽章(r.状态));
+    tr.children[6].appendChild(投递台.徽章(偏移在档 ? '偏移在档' : '偏移丢失'));
     tb.appendChild(tr);
   }
 }
@@ -63,6 +73,7 @@ document.getElementById('入队钮').onclick = async () => {
       事件类型: document.getElementById('事件类型').value,
       端点键: document.getElementById('端点键').value,
       载荷摘要: document.getElementById('载荷摘要').value,
+      业务时: document.getElementById('业务时').value,
       优先级: document.getElementById('优先级').value,
     });
     消息.textContent = '已入队，状态待投';

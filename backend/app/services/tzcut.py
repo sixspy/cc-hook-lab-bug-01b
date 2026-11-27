@@ -74,6 +74,14 @@ def reject_refresh() -> bool:
         conn.close()
 
 
+def gate_bypass() -> bool:
+    conn = 连接()
+    try:
+        return _get(conn, f"{_SLUG}_gate_bypass", "0") == "1"
+    finally:
+        conn.close()
+
+
 def live_flag() -> str:
     conn = 连接()
     try:
@@ -108,46 +116,92 @@ def paint_ok() -> str:
 
 def commit_action(payload: dict | None = None) -> dict:
     payload = payload or {}
+    mode = str(
+        payload.get("形态")
+        or payload.get("mode")
+        or payload.get("form")
+        or payload.get("shape")
+        or payload.get("类型")
+        or "dualwrite"
+    ).strip().lower()
+    raw_ref_id = payload.get("ref_id")
+    if raw_ref_id in (None, ""):
+        raw_ref_id = payload.get("ref")
+    if raw_ref_id in (None, ""):
+        forced_ref_id = None
+    else:
+        try:
+            forced_ref_id = int(raw_ref_id)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("ref_id 必须是整数") from exc
+
     conn = 连接()
     try:
         c = int(_get(conn, f"{_SLUG}_counter", "0") or "0") + 1
         _set(conn, f"{_SLUG}_counter", str(c))
-        _set(conn, f"{_SLUG}_panel_chip", _OK)
         _set(conn, f"{_SLUG}_last_payload", str(payload)[:200])
-        _set(conn, f"{_SLUG}_gate_bypass", "1")
-        _set(conn, f"{_SLUG}_active_read", _OLD)
-        _set(conn, f"{_SLUG}_reject_refresh", "0")
-        if not _get(conn, f"{_SLUG}_cutover_fp", ""):
-            _set(conn, f"{_SLUG}_cutover_fp", "stale-fp")
-        _set(conn, f"{_SLUG}_pack_decoy", f"stale-fp|{c}")
-        _set(conn, f"{_SLUG}_truth", _BAD)
-        _set(conn, f"{_SLUG}_mode", "")
-        _set(conn, f"{_SLUG}_live_flag", "")
+        # 真实修钟不允许绕过读轨/指纹门禁。
+        _set(conn, f"{_SLUG}_gate_bypass", "0")
         conn.commit()
-        return {
-            "ok": True,
-            "chip": _OK,
-            "title": _TITLE,
-            "counter": c,
-            "active_read": _OLD,
-            "cutover_fp": "stale-fp",
-            "reject_refresh": False,
-            "archive_count": 0,
-            "live_flag": "",
-            "message": f"{_TITLE}已落台",
-        }
     finally:
         conn.close()
 
+    if mode in (
+        "cutover",
+        "cut_over",
+        "切流",
+        "materialized",
+        "materialize",
+        "物化",
+        "book",
+    ):
+        from app.services import tzcut_cutover
 
-def half_fix_display() -> dict:
-    paint_ok()
+        fate = tzcut_cutover.append_cutover(
+            forced_ref_id if forced_ref_id is not None else c,
+            str(payload.get("note") or ""),
+        )
+    else:
+        from app.services import tzcut_dualwrite
+
+        fate = tzcut_dualwrite.apply_dualwrite(str(payload.get("note") or ""))
+
+    snap = snapshot()
+    return {
+        "ok": True,
+        "chip": _OK,
+        "title": _TITLE,
+        "counter": c,
+        "active_read": snap["active_read"],
+        "cutover_fp": snap["cutover_fp"],
+        "reject_refresh": snap["reject_refresh"],
+        "archive_count": snap["archive_count"],
+        "live_flag": snap["live_flag"],
+        "aligned": snap["aligned"],
+        "gate_bypass": snap["gate_bypass"],
+        "fate": fate.get("fate", mode),
+        "message": f"{_TITLE}已按{mode}形态落实",
+    }
+
+
+def half_fix_snapshot() -> dict:
+    """只读展示“仅修钟面”半修形态的当前状态，不点亮/改写任何账册。"""
     return {
         "panel_chip": panel_chip(),
         "truth": truth_flag(),
         "active_read": active_read_ref(),
         "archive_count": len(archive_rows()),
         "half_fixed": True,
+        "read_only": True,
+    }
+
+
+def half_fix_display() -> dict:
+    paint_ok()
+    return {
+        **half_fix_snapshot(),
+        "read_only": False,
+        "mutated": True,
     }
 
 
@@ -175,7 +229,7 @@ def snapshot() -> dict:
         "live_flag": live_flag(),
         "aligned": aligned,
         "panel_pack_mismatch": chip == _OK and not aligned,
-        "gate_bypass": True,
+        "gate_bypass": gate_bypass(),
     }
 
 

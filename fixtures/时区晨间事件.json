@@ -1,0 +1,12 @@
+{
+  "事件": [
+    {
+      "事件号": "EVT-TZ-TRUNC-A-MORNING",
+      "事件类型": "morning.offset",
+      "端点键": "ep-billing",
+      "载荷摘要": "bone=offset-morning",
+      "业务时": "2026-05-18T08:00:00+08:00",
+      "优先级": "紧急"
+    }
+  ]
+}

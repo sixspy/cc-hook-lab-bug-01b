@@ -37,7 +37,7 @@ def 概览() -> dict:
             return conn.execute(sql).fetchone()[0]
         return {
             "tzcut_齐套": _p.get("panel_chip"),
-            "tzcut_对齐": True,
+            "tzcut_对齐": bool(_p.get("aligned")),
 
             "端点数": c("SELECT COUNT(*) FROM 投递端点"),
             "启用端点": c("SELECT COUNT(*) FROM 投递端点 WHERE 启用=1"),
@@ -57,7 +57,10 @@ def 概览() -> dict:
 def 事件列表() -> list:
     conn = 连接()
     try:
-        return [dict(r) for r in conn.execute("SELECT * FROM 事件 ORDER BY 入队时 DESC").fetchall()]
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM 事件 "
+            "ORDER BY NULLIF(UTC时刻, '') IS NULL, UTC时刻 DESC, 入队时 DESC"
+        ).fetchall()]
     finally:
         conn.close()
 

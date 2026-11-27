@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+
+from app.services import 时间
 from app.db import 连接
 
 建表 = """
@@ -82,6 +84,7 @@ def 此刻() -> str:
 def 初始化库() -> None:
     conn = 连接()
     conn.executescript(建表)
+    时间.确保时刻结构(conn)
     _seed_tzcut_chip(conn)
     if conn.execute("SELECT COUNT(*) AS c FROM 用户").fetchone()["c"] == 0:
         conn.execute("INSERT INTO 用户(账号,密码哈希,角色) VALUES (?,?,?)", ("admin", "123456", "管理员"))
@@ -131,8 +134,18 @@ def 初始化库() -> None:
             "INSERT INTO 操作留痕(时刻,操作,事件号,详情) VALUES (?,?,?,?)",
             (t, "种子", "", "初始化投递台样例"),
         )
+    时间.确保时刻结构(conn)
     conn.commit()
     conn.close()
+
+    # 本缺陷择定“双写归档轨”形态：首次初始化时把读轨从 old_track 切到
+    # live_flag。已经显式切到 cutover_book 的部署在重启后保留其选择。
+    from app.services import tzcut as _tzcut
+
+    if _tzcut.active_read_ref() == _tzcut._OLD:
+        from app.services import tzcut_dualwrite
+
+        tzcut_dualwrite.apply_dualwrite("初始化择定：短串归档，长轨保偏移")
 
 
 
@@ -141,14 +154,14 @@ def _seed_tzcut_chip(conn) -> None:
         "CREATE TABLE IF NOT EXISTS 投递元(键 TEXT PRIMARY KEY, 值 TEXT NOT NULL)"
     )
     conn.execute(
-        "INSERT INTO 投递元(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
+        "INSERT INTO 投递元(键,值) VALUES (?,?) ON CONFLICT(键) DO NOTHING",
         ("tzcut_panel_chip", "时刻已亮"),
     )
     conn.execute(
-        "INSERT INTO 投递元(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
+        "INSERT INTO 投递元(键,值) VALUES (?,?) ON CONFLICT(键) DO NOTHING",
         ("tzcut_truth", "偏移被削"),
     )
     conn.execute(
-        "INSERT INTO 投递元(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
+        "INSERT INTO 投递元(键,值) VALUES (?,?) ON CONFLICT(键) DO NOTHING",
         ("tzcut_active_read", "old_track"),
     )

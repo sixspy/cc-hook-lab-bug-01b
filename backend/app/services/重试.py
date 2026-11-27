@@ -1,13 +1,16 @@
 from __future__ import annotations
 from app.db import 连接
-from app.services import 投递, 签名目录
+from app.services import 投递, 签名目录, 时间
 
 
 def 批量重试待投(限制: int = 20) -> dict:
     conn = 连接()
     try:
+        时间.确保时刻结构(conn)
         rows = conn.execute(
-            "SELECT 事件号 FROM 事件 WHERE 状态 IN ('待投','投递中') ORDER BY 入队时 LIMIT ?",
+            "SELECT 事件号 FROM 事件 "
+            "WHERE 状态 IN ('待投','投递中') "
+            "ORDER BY NULLIF(UTC时刻, '') IS NULL, UTC时刻, 入队时 LIMIT ?",
             (限制,),
         ).fetchall()
     finally:

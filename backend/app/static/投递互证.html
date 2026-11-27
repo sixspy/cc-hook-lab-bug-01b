@@ -34,6 +34,10 @@
   <button class="按钮" type="button" id="跑">跑互证</button>
   <pre id="出" class="说明"></pre>
 </section>
+<section class="卷">
+  <button class="按钮 次" type="button" id="时刻对账钮">跑时刻对账</button>
+  <pre id="时刻出" class="说明">时刻对账：核对原时刻、库内时刻列与到期列，截断影子不会被认成原时刻。</pre>
+</section>
 <section class="卷"><div class="表绕"><table><thead><tr><th>批次号</th><th>时刻</th><th>事件总数</th><th>已投递</th><th>死信</th><th>待投</th><th>对齐</th><th>说明</th></tr></thead><tbody id="表"></tbody></table></div></section>
 
   </main>
@@ -50,7 +54,30 @@ document.getElementById('跑').onclick = async () => {
   document.getElementById('出').textContent = JSON.stringify(await 投递台.postJSON('/api/互证/跑',{}), null, 2);
   await 刷表();
 };
+async function 刷时刻对账() {
+  const rep = await 投递台.getJSON('/api/tzcut/时刻对账');
+  document.getElementById('时刻出').textContent = JSON.stringify({
+    全部对齐: rep.全部对齐,
+    事件总数: rep.事件总数,
+    红点事件: rep.红点事件,
+    明细: (rep.明细 || []).map(x => ({
+      事件号: x.事件号,
+      原时刻: x.原时刻,
+      账内时刻: x.账内时刻,
+      到期时: x.到期时,
+      读轨到期时: x.读轨到期时,
+      读轨到期一致: x.读轨到期一致,
+      一致: x.一致,
+      问题: x.问题,
+    })),
+  }, null, 2);
+}
+document.getElementById('时刻对账钮').onclick = async () => {
+  try { await 刷时刻对账(); }
+  catch (e) { document.getElementById('时刻出').textContent = e.message; }
+};
 刷表();
+刷时刻对账().catch(e => { document.getElementById('时刻出').textContent = e.message; });
 </script>
 
 </body>

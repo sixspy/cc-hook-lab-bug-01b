@@ -4,7 +4,7 @@ from pathlib import Path
 from flask import Flask, jsonify, redirect, request, send_from_directory
 
 from app import seed
-from app.services import 会话, 入队, 投递, 死信, 重试, 互证, 端点, 夹具, 说明, 签名目录
+from app.services import 会话, 入队, 投递, 死信, 重试, 互证, 端点, 夹具, 说明, 签名目录, 时间
 from app.services import tzcut as tzcut_svc
 from app.services import tzcut_cutover as tzcut_cut_svc
 from app.services import tzcut_dualwrite as tzcut_dual_svc
@@ -191,7 +191,10 @@ def create_app() -> Flask:
     @app.post("/api/tzcut/动作")
     def api_tzcut_action():
         body = request.get_json(force=True, silent=True) or {}
-        return jsonify(tzcut_svc.commit_action(body))
+        try:
+            return jsonify(tzcut_svc.commit_action(body))
+        except (TypeError, ValueError) as e:
+            return jsonify({"错误": str(e)}), 400
 
     @app.post("/api/tzcut/半修展示")
     def api_tzcut_half():
@@ -204,11 +207,22 @@ def create_app() -> Flask:
     @app.post("/api/tzcut/切流")
     def api_tzcut_cut_post():
         body = request.get_json(force=True, silent=True) or {}
-        return jsonify(tzcut_cut_svc.append_cutover(int(body.get("ref_id") or 1), str(body.get("note") or "")))
+        raw_ref_id = body.get("ref_id", body.get("ref", 1))
+        try:
+            ref_id = int(raw_ref_id or 1)
+        except (TypeError, ValueError):
+            return jsonify({"错误": "ref_id 必须是整数"}), 400
+        try:
+            return jsonify(
+                tzcut_cut_svc.append_cutover(ref_id, str(body.get("note") or ""))
+            )
+        except ValueError as e:
+            return jsonify({"错误": str(e)}), 400
 
     @app.get("/api/tzcut/双写")
     def api_tzcut_dual():
-        return jsonify(tzcut_dual_svc.dual_board())
+        # 已择定读轨后 GET 只读；仅遗留 old_track 保留打开即引导双写的旧契约。
+        return jsonify(tzcut_dual_svc.get_board())
 
     @app.post("/api/tzcut/双写")
     def api_tzcut_dual_post():
@@ -216,8 +230,15 @@ def create_app() -> Flask:
         return jsonify(tzcut_dual_svc.apply_dualwrite(str(body.get("note") or "")))
 
     @app.get("/api/tzcut/审计")
+    @app.get("/api/tzcut/audit")
     def api_tzcut_audit():
         return jsonify(tzcut_audit_svc.audit_summary())
+
+    @app.get("/api/tzcut/时刻对账")
+    @app.get("/api/tzcut/reconcile")
+    @app.get("/api/tzcut/time-reconcile")
+    def api_tzcut_time_reconcile():
+        return jsonify(时间.对账全部时刻())
 
     with app.app_context():
         seed.初始化库()

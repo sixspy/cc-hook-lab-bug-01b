@@ -31,6 +31,15 @@
 <section class="卷">
   <label>事件号</label><input id="事件号"/>
   <button class="按钮" type="button" id="查">查询</button>
+  <p class="消息" id="消息"></p>
+</section>
+
+<section class="卷" id="时刻卷" hidden>
+  <h2>时刻与到期联查</h2>
+  <div class="表绕"><table><tbody id="时刻表"></tbody></table></div>
+</section>
+
+<section class="卷">
   <pre id="出" class="说明"></pre>
 </section>
 
@@ -38,10 +47,30 @@
 
 <script>
 document.getElementById('查').onclick = async () => {
+  const 消息 = document.getElementById('消息');
   try {
     const id = document.getElementById('事件号').value;
-    document.getElementById('出').textContent = JSON.stringify(await 投递台.getJSON('/api/事件/'+encodeURIComponent(id)), null, 2);
-  } catch (e) { document.getElementById('出').textContent = e.message; }
+    const data = await 投递台.getJSON('/api/事件/'+encodeURIComponent(id));
+    document.getElementById('出').textContent = JSON.stringify(data, null, 2);
+
+    const fields = [
+      ['业务原值', data.原始时刻 || data.业务时 || ''],
+      ['入队时刻（库内原值）', data.入队时 || ''],
+      ['UTC 绝对时刻', data.UTC时刻 || ''],
+      ['到期时刻', data.到期时 || data.到期 || data.更新时 || ''],
+      ['更新时刻', data.更新时 || ''],
+      ['读轨', data.读轨 || ''],
+    ];
+    const tb = document.getElementById('时刻表');
+    tb.innerHTML = fields.map(([label, value]) =>
+      '<tr><th>'+投递台.安全文本(label)+'</th><td class="时刻列">'+投递台.安全文本(value)+'</td></tr>'
+    ).join('');
+    document.getElementById('时刻卷').hidden = false;
+    消息.textContent = '时刻与到期已按库内值联查';
+  } catch (e) {
+    消息.textContent = e.message;
+    document.getElementById('出').textContent = e.message;
+  }
 };
 </script>
 
